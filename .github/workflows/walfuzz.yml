@@ -15,7 +15,7 @@ jobs:
       - name: sqlite trunk amalgamation
         run: |
           git clone -q --depth 1 https://github.com/sqlite/sqlite.git sq
-          cd sq && echo "sqlite $(git rev-parse --short HEAD)" > ../rev.txt && ./configure -q > /dev/null && make -s sqlite3.c > /dev/null
+          cd sq && echo "sqlite $(git rev-parse --short HEAD)" > ../rev.txt && ./configure > /dev/null 2>&1 && make -s sqlite3.c > /dev/null
           ls -la sqlite3.c sqlite3.h
       - name: build
         run: |
