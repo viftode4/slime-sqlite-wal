@@ -1,0 +1,38 @@
+name: walfuzz
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        default: "60"
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld tcl > /dev/null
+      - name: sqlite trunk amalgamation
+        run: |
+          git clone -q --depth 1 https://github.com/sqlite/sqlite.git sq
+          cd sq && echo "sqlite $(git rev-parse --short HEAD)" > ../rev.txt && ./configure -q > /dev/null && make -s sqlite3.c > /dev/null
+          ls -la sqlite3.c sqlite3.h
+      - name: build
+        run: |
+          clang -fsanitize=address,undefined,fuzzer -g -O1 -fno-omit-frame-pointer -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -I sq walfuzz.c sq/sqlite3.c -o walfuzz
+      - name: seeds
+        run: python3 mkseeds.py corpus && ls -la corpus
+      - name: fuzz
+        run: |
+          mkdir -p crashes
+          export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
+          ./walfuzz -fork=4 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$((${{ github.event.inputs.minutes }}*60)) -max_len=262144 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          tail -5 fuzz.log; ls crashes | head
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: |
+            fuzz.log
+            rev.txt
+            crashes/
